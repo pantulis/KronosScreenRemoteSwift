@@ -74,14 +74,22 @@ extension AppState {
         let showData = full && !hideDataInput
         let designW = (showValue ? 282.0 : 0) + 800.0 + (showData ? 800.0 : 0)
         // Exact fixed-status-bar geometry at the current width: the panels are 600 tall in
-        // design units, so panel height = w * 600/designW, plus the non-scaling status bar.
+        // design units, so panel height = w * 600/designW, plus the non-scaling status bar
+        // and the piano drawer when it is open.
         let w = content.frame.width
-        let h = w * 600.0 / designW + Self.statusBarHeight
+        let extras = Self.statusBarHeight + (pianoVisible ? Self.pianoDrawerHeight : 0)
+        let h = w * 600.0 / designW + extras
         win.contentAspectRatio = NSSize(width: w, height: h)
         if resize { win.setContentSize(NSSize(width: w, height: h)) }
     }
 
     static let statusBarHeight: CGFloat = 24
+    static let pianoDrawerHeight: CGFloat = 210
+
+    func setPianoVisible(_ visible: Bool) {
+        pianoVisible = visible
+        updateWindowAspect(resize: true)
+    }
 
     func showAbout() {
         let alert = NSAlert()

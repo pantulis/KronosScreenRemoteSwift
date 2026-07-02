@@ -18,6 +18,7 @@ final class AppState: ObservableObject {
     @Published var zoomOn = false
     @Published var zoomLevel: Double = 2.5
     @Published var calMode = false
+    @Published var pianoVisible = false
 
     /// Most-recent decoded frame image, for screenshots (not published).
     private(set) var latestImage: CGImage?

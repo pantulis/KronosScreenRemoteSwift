@@ -30,6 +30,12 @@ struct MainView: View {
                     }
                 }
             }
+            if app.pianoVisible {
+                Divider()
+                PianoView(midi: app.midi)
+                    .frame(height: AppState.pianoDrawerHeight - 1)
+                    .background(Color(nsColor: .windowBackgroundColor))
+            }
             StatusBarView(app: app, telemetry: app.telemetry, meter: app.audioMeter)
         }
         .background(Color.black)

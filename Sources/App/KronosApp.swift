@@ -37,11 +37,6 @@ struct KronosApp: App {
             PerfView()
         }
         .defaultSize(width: 440, height: 560)
-
-        Window("MIDI Keyboard", id: "midi") {
-            PianoView(midi: app.midi)
-        }
-        .defaultSize(width: 760, height: 260)
     }
 }
 

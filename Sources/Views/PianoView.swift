@@ -161,10 +161,9 @@ struct PianoView: View {
                 onNoteOn: { midi.noteOn(UInt8($0), velocity: UInt8(velocity), channel: channel) },
                 onNoteOff: { midi.noteOff(UInt8($0), channel: channel) }
             )
-            .frame(minHeight: 140)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(12)
-        .frame(minWidth: 720, minHeight: 240)
+        .padding(10)
     }
 
     private func shiftOctave(_ delta: Int) {
