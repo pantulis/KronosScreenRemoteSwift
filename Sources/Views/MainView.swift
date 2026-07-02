@@ -7,26 +7,48 @@ struct MainView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Color.black
-                FrameView(appState: app, aspectLock: app.aspectLock)
-                if case .failed(let msg) = app.conn {
-                    Text(msg)
-                        .foregroundStyle(.red)
-                        .padding(12)
-                        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                } else if app.conn == .disconnected {
-                    Text("Disconnected")
-                        .foregroundStyle(.secondary)
+            GeometryReader { geo in
+                // Panel widths follow the Python HBox stretch weights (282 : 800 : 800).
+                let showValue = !app.hideValueInput
+                let showData = !app.hideDataInput
+                let wv: CGFloat = showValue ? 282 : 0
+                let wd: CGFloat = showData ? 800 : 0
+                let total = wv + 800 + wd
+
+                HStack(spacing: 0) {
+                    if showValue {
+                        ValueSliderView(app: app)
+                            .frame(width: geo.size.width * wv / total)
+                    }
+                    frameStack
+                        .frame(width: geo.size.width * 800 / total)
+                    if showData {
+                        ControlSurfaceView(app: app)
+                            .frame(width: geo.size.width * wd / total)
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
             StatusBarView(app: app)
         }
         .background(Color.black)
         .sheet(isPresented: $app.showConnectSheet) {
             ConnectSheet(app: app)
+        }
+    }
+
+    private var frameStack: some View {
+        ZStack {
+            Color.black
+            FrameView(appState: app, aspectLock: app.aspectLock)
+            if case .failed(let msg) = app.conn {
+                Text(msg)
+                    .foregroundStyle(.red)
+                    .padding(12)
+                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            } else if app.conn == .disconnected {
+                Text("Disconnected")
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

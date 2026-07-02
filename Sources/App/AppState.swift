@@ -20,6 +20,13 @@ final class AppState: ObservableObject {
     @Published var aspectLock = true
     @Published var showConnectSheet = false
     @Published var connectHostField = ""
+    @Published var keyboardCapture = false
+    @Published var hideDataInput = false
+    @Published var hideValueInput = false
+
+    /// Touch calibration mesh (identity until the Phase 6 editor lands).
+    let calMesh = CalMesh()
+    lazy var keyCapture = KeyboardCapture(send: { [weak self] cmd in self?.sendCtrl(cmd) })
 
     // Connection internals
     private weak var frameSink: FrameSink?
@@ -52,6 +59,8 @@ final class AppState: ObservableObject {
 
     /// Auto-connect to the saved host, or prompt for one.
     func startup() {
+        hideDataInput = settings.hide_data_input
+        hideValueInput = settings.hide_value_input
         let saved = settings.kronos_host.trimmingCharacters(in: .whitespaces)
         if !saved.isEmpty {
             connect(to: saved)
@@ -119,6 +128,7 @@ final class AppState: ObservableObject {
         userDisconnected = true
         cancelReconnect()
         teardownStream()
+        setKeyboardCapture(false)
         conn = .disconnected
         statusText = "Disconnected"
         modeIndex = 0

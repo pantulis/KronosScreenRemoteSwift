@@ -20,6 +20,11 @@ struct StatusBarView: View {
             Text(app.statusText)
                 .lineLimit(1)
                 .truncationMode(.middle)
+            if app.keyboardCapture {
+                Image(systemName: "keyboard.fill")
+                    .foregroundStyle(.green)
+                    .help("Keyboard capture active — keystrokes are sent to the Kronos")
+            }
             Spacer()
             if app.isConnected {
                 Label("\(app.fps) fps", systemImage: "speedometer")
