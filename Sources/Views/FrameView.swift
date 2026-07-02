@@ -25,6 +25,7 @@ final class FrameNSView: NSView, FrameSink {
     // Zoom loupe state (pushed from the SwiftUI layer).
     var zoomOn = false { didSet { needsDisplay = true } }
     var zoomLevel: Double = 2.5
+    var interpolation: NSImageInterpolation = .high { didSet { if oldValue != interpolation { needsDisplay = true } } }
     var cursorFrame: (Int, Int)?   // internal for offscreen render tests
 
     // Calibration editing (Phase 7).
@@ -92,7 +93,7 @@ final class FrameNSView: NSView, FrameSink {
             // has even text (nearest-neighbor duplicates pixel rows/cols unevenly → "jarred").
             let ns = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
             ns.draw(in: rect, from: .zero, operation: .copy, fraction: 1,
-                    respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+                    respectFlipped: true, hints: [.interpolation: interpolation])
 
             if zoomOn, let c = cursorFrame {
                 drawLoupe(ctx, frameRect: rect, cursor: c)
@@ -369,12 +370,14 @@ struct FrameView: NSViewRepresentable {
     var zoomOn: Bool
     var zoomLevel: Double
     var calMode: Bool
+    var interpolation: NSImageInterpolation
 
     func makeNSView(context: Context) -> FrameNSView {
         let v = FrameNSView()
         v.aspectLock = aspectLock
         v.zoomOn = zoomOn
         v.zoomLevel = zoomLevel
+        v.interpolation = interpolation
         v.cal = appState.cal
         v.calMode = calMode
         let app = appState
@@ -391,6 +394,7 @@ struct FrameView: NSViewRepresentable {
         nsView.aspectLock = aspectLock
         nsView.zoomOn = zoomOn
         nsView.zoomLevel = zoomLevel
+        nsView.interpolation = interpolation
         nsView.calMode = calMode
     }
 }

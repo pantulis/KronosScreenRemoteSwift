@@ -19,6 +19,9 @@ final class AppState: ObservableObject {
     @Published var zoomLevel: Double = 2.5
     @Published var calMode = false
     @Published var pianoVisible = false
+    @Published var interpolation: FrameInterpolation = .high {
+        didSet { UserDefaults.standard.set(interpolation.rawValue, forKey: "frameInterpolation") }
+    }
 
     /// Most-recent decoded frame image, for screenshots (not published).
     private(set) var latestImage: CGImage?
@@ -78,6 +81,8 @@ final class AppState: ObservableObject {
         layoutPreset = settings.layout_preset == "Focused" ? "Focused" : "Full"
         aspectLock = true
         zoomLevel = min(8.0, max(1.0, settings.zoom_default_level))
+        if let raw = UserDefaults.standard.object(forKey: "frameInterpolation") as? Int,
+           let mode = FrameInterpolation(rawValue: raw) { interpolation = mode }
         let saved = settings.kronos_host.trimmingCharacters(in: .whitespaces)
         if !saved.isEmpty {
             connect(to: saved)

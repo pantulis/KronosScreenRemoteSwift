@@ -28,6 +28,20 @@ struct StatusBarView: View {
                     .help("Keyboard capture active — keystrokes are sent to the Kronos")
             }
             Spacer()
+            Menu {
+                ForEach(FrameInterpolation.allCases) { mode in
+                    Button {
+                        app.interpolation = mode
+                    } label: {
+                        Label(mode.label, systemImage: app.interpolation == mode ? "checkmark" : "")
+                    }
+                }
+            } label: {
+                Image(systemName: "camera.filters")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("LCD scaling quality: \(app.interpolation.label)")
             if meter.running { VuMeterView(meter: meter) }
             Menu {
                 Button("Off") { meter.stop() }
