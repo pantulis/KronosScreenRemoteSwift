@@ -15,7 +15,11 @@ struct KronosApp: App {
         }
         .windowStyle(.titleBar)
         .commands {
-            // Populated in Phase 4.
+            AppCommands(app: app)
+        }
+
+        Settings {
+            SettingsView(app: app)
         }
     }
 }

@@ -9,8 +9,10 @@ struct MainView: View {
         VStack(spacing: 0) {
             GeometryReader { geo in
                 // Panel widths follow the Python HBox stretch weights (282 : 800 : 800).
-                let showValue = !app.hideValueInput
-                let showData = !app.hideDataInput
+                // Focused preset hides both panels (frame fills). Full honors the individual toggles.
+                let focused = app.layoutPreset == "Focused"
+                let showValue = !focused && !app.hideValueInput
+                let showData = !focused && !app.hideDataInput
                 let wv: CGFloat = showValue ? 282 : 0
                 let wd: CGFloat = showData ? 800 : 0
                 let total = wv + 800 + wd

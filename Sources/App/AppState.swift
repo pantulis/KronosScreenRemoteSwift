@@ -23,6 +23,8 @@ final class AppState: ObservableObject {
     @Published var keyboardCapture = false
     @Published var hideDataInput = false
     @Published var hideValueInput = false
+    @Published var alwaysOnTop = false
+    @Published var layoutPreset = "Full"    // "Full" | "Focused"
 
     /// Touch calibration mesh (identity until the Phase 6 editor lands).
     let calMesh = CalMesh()
@@ -61,6 +63,8 @@ final class AppState: ObservableObject {
     func startup() {
         hideDataInput = settings.hide_data_input
         hideValueInput = settings.hide_value_input
+        layoutPreset = settings.layout_preset == "Focused" ? "Focused" : "Full"
+        aspectLock = true
         let saved = settings.kronos_host.trimmingCharacters(in: .whitespaces)
         if !saved.isEmpty {
             connect(to: saved)
@@ -231,8 +235,10 @@ final class AppState: ObservableObject {
 
     // MARK: View helpers
 
-    func toggleAspectLock() {
-        aspectLock.toggle()
-        frameSink?.setAspectLock(aspectLock)
+    func toggleAspectLock() { setAspectLock(!aspectLock) }
+
+    func setAspectLock(_ on: Bool) {
+        aspectLock = on
+        frameSink?.setAspectLock(on)
     }
 }
