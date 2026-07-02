@@ -35,6 +35,9 @@ final class AppState: ObservableObject {
 
     /// Touch calibration editor (mesh + bias dots + undo). Touch flows through `cal.mesh`.
     let cal = CalEditor()
+
+    /// Audio VU metering (independent of the Kronos connection).
+    let audioMeter = AudioMeter()
     lazy var keyCapture = KeyboardCapture(send: { [weak self] cmd in self?.sendCtrl(cmd) })
 
     // Connection internals

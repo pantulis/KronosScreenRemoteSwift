@@ -24,5 +24,7 @@
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Kronos ScreenRemote reads an audio input device to display the VU meter.</string>
 </dict>
 </plist>

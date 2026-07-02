@@ -30,7 +30,7 @@ struct MainView: View {
                     }
                 }
             }
-            StatusBarView(app: app, telemetry: app.telemetry)
+            StatusBarView(app: app, telemetry: app.telemetry, meter: app.audioMeter)
         }
         .background(Color.black)
         .sheet(isPresented: $app.showConnectSheet) {

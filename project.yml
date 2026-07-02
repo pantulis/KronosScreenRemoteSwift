@@ -38,6 +38,7 @@ targets:
         CFBundleDisplayName: "Kronos ScreenRemote"
         LSMinimumSystemVersion: "14.0"
         NSHighResolutionCapable: true
+        NSMicrophoneUsageDescription: "Kronos ScreenRemote reads an audio input device to display the VU meter."
 
   KronosScreenRemoteTests:
     type: bundle.unit-test

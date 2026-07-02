@@ -5,6 +5,7 @@ import SwiftUI
 struct StatusBarView: View {
     @ObservedObject var app: AppState
     @ObservedObject var telemetry: Telemetry
+    @ObservedObject var meter: AudioMeter
 
     private var dotColor: Color {
         switch app.conn {
@@ -27,6 +28,19 @@ struct StatusBarView: View {
                     .help("Keyboard capture active — keystrokes are sent to the Kronos")
             }
             Spacer()
+            if meter.running { VuMeterView(meter: meter) }
+            Menu {
+                Button("Off") { meter.stop() }
+                Divider()
+                ForEach(AudioMeter.inputDevices()) { d in
+                    Button(d.name) { meter.start(device: d.id) }
+                }
+            } label: {
+                Image(systemName: "waveform")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Audio VU meter input device")
             if app.isConnected {
                 Label("\(telemetry.fps) fps", systemImage: "speedometer")
                     .labelStyle(.titleAndIcon)
