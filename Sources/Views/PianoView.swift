@@ -59,10 +59,29 @@ final class PianoKeyboardNSView: NSView {
     var onNoteOn: ((Int) -> Void)?
     var onNoteOff: ((Int) -> Void)?
 
+    /// Notes arriving from MIDI IN (played on the Kronos) — highlighted in green.
+    var highlight = Set<Int>() { didSet { if oldValue != highlight { needsDisplay = true } } }
+
     private var pressed = Set<Int>()
     private var current: Int?
 
     override var isFlipped: Bool { true }
+
+    /// Gradient (top, bottom) for a key given its state.
+    private func keyColors(down: Bool, input: Bool, black: Bool) -> (NSColor, NSColor) {
+        if down {   // local click — blue
+            return (NSColor(red: 0.72, green: 0.83, blue: 1.0, alpha: 1),
+                    NSColor(red: 0.52, green: 0.70, blue: 0.98, alpha: 1))
+        }
+        if input {  // incoming from the Kronos — green
+            return black ? (NSColor(red: 0.30, green: 0.70, blue: 0.38, alpha: 1),
+                            NSColor(red: 0.13, green: 0.42, blue: 0.20, alpha: 1))
+                         : (NSColor(red: 0.58, green: 0.92, blue: 0.64, alpha: 1),
+                            NSColor(red: 0.38, green: 0.80, blue: 0.48, alpha: 1))
+        }
+        return black ? (NSColor(white: 0.30, alpha: 1), NSColor(white: 0.04, alpha: 1))
+                     : (NSColor(white: 1.0, alpha: 1), NSColor(white: 0.88, alpha: 1))
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
@@ -75,8 +94,7 @@ final class PianoKeyboardNSView: NSView {
             let r = layout.whiteRect(i, size).insetBy(dx: 0.6, dy: 0)
             let path = Self.roundedBottom(r, radius: min(4, r.width * 0.25))
             let isDown = pressed.contains(note)
-            let top = isDown ? NSColor(red: 0.72, green: 0.83, blue: 1.0, alpha: 1) : NSColor(white: 1.0, alpha: 1)
-            let bot = isDown ? NSColor(red: 0.52, green: 0.70, blue: 0.98, alpha: 1) : NSColor(white: 0.88, alpha: 1)
+            let (top, bot) = keyColors(down: isDown, input: highlight.contains(note), black: false)
             Self.fillGradient(ctx, path, top, bot)
             // Right-edge shading for separation + subtle 3D.
             ctx.saveGState(); ctx.addPath(path); ctx.clip()
@@ -113,8 +131,7 @@ final class PianoKeyboardNSView: NSView {
             ctx.addPath(path); ctx.setFillColor(NSColor.black.cgColor); ctx.fillPath()
             ctx.restoreGState()
 
-            let top = isDown ? NSColor(red: 0.32, green: 0.46, blue: 0.78, alpha: 1) : NSColor(white: 0.30, alpha: 1)
-            let bot = isDown ? NSColor(red: 0.14, green: 0.24, blue: 0.48, alpha: 1) : NSColor(white: 0.04, alpha: 1)
+            let (top, bot) = keyColors(down: isDown, input: highlight.contains(bk.note), black: true)
             Self.fillGradient(ctx, path, top, bot)
             // Glossy top highlight.
             ctx.saveGState(); ctx.addPath(path); ctx.clip()
@@ -170,12 +187,14 @@ final class PianoKeyboardNSView: NSView {
 
 struct PianoKeyboard: NSViewRepresentable {
     var layout: PianoLayout
+    var highlight: Set<Int>
     var onNoteOn: (Int) -> Void
     var onNoteOff: (Int) -> Void
 
     func makeNSView(context: Context) -> PianoKeyboardNSView { PianoKeyboardNSView() }
     func updateNSView(_ v: PianoKeyboardNSView, context: Context) {
         v.layout = layout
+        v.highlight = highlight
         v.onNoteOn = onNoteOn
         v.onNoteOff = onNoteOff
     }
@@ -196,7 +215,12 @@ struct PianoView: View {
                     Text("None").tag(MIDIEndpointRef(0))
                     ForEach(midi.destinations) { d in Text(d.name).tag(d.ref) }
                 }
-                .frame(maxWidth: 260)
+                .frame(maxWidth: 220)
+                Picker("MIDI In", selection: $midi.selectedSource) {
+                    Text("None").tag(MIDIEndpointRef(0))
+                    ForEach(midi.sources) { s in Text(s.name).tag(s.ref) }
+                }
+                .frame(maxWidth: 220)
                 Button { midi.refresh() } label: { Image(systemName: "arrow.clockwise") }
                 Spacer()
             }
@@ -214,6 +238,7 @@ struct PianoView: View {
             }
             PianoKeyboard(
                 layout: PianoLayout(startNote: startNote, whiteCount: whiteCount),
+                highlight: midi.activeInputNotes,
                 onNoteOn: { midi.noteOn(UInt8($0), velocity: UInt8(velocity), channel: channel) },
                 onNoteOff: { midi.noteOff(UInt8($0), channel: channel) }
             )
