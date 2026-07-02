@@ -34,12 +34,20 @@ struct ValueSliderView: View {
 
             ZStack(alignment: .topLeading) {
                 Color.black
-                // Background (drawn at XAML offset -33,-113 sized 349×713), clipped to panel.
-                if let bg = ImageCache.shared["KronosLeftSide2EMPTY"] {
-                    Image(nsImage: bg).resizable()
-                        .frame(width: 349 * scale, height: 713 * scale)
-                        .offset(x: ox + (-33) * scale, y: oy + (-113) * scale)
-                }
+
+                // Background: drawn at the XAML offset (-33,-113) sized 349×713, but clipped
+                // to the 282×600 panel rect so it doesn't bleed into the frame area.
+                Color.clear
+                    .frame(width: Self.dsW * scale, height: Self.dsH * scale)
+                    .overlay(alignment: .topLeading) {
+                        if let bg = ImageCache.shared["KronosLeftSide2EMPTY"] {
+                            Image(nsImage: bg).resizable()
+                                .frame(width: 349 * scale, height: 713 * scale)
+                                .offset(x: -33 * scale, y: -113 * scale)
+                        }
+                    }
+                    .clipped()
+                    .offset(x: ox, y: oy)
 
                 button("INC", y: Self.incY, scale: scale, ox: ox, oy: oy)
                 button("DEC", y: Self.decY, scale: scale, ox: ox, oy: oy)
@@ -67,9 +75,7 @@ struct ValueSliderView: View {
                     )
                     .onTapGesture(count: 2) { setValue(64) }
             }
-            .frame(width: Self.dsW * scale, height: Self.dsH * scale)
-            .clipped()
-            .offset(x: ox, y: oy)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.black)
     }
