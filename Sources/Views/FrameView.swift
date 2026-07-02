@@ -87,10 +87,12 @@ final class FrameNSView: NSView, FrameSink {
 
         let rect = displayedFrameRect
         if let image {
-            // NSImage.draw(respectFlipped:) renders upright in this flipped view.
+            // NSImage.draw(respectFlipped:) renders upright in this flipped view. Use high-
+            // quality interpolation so the 800×600 LCD scaled to a non-integer display size
+            // has even text (nearest-neighbor duplicates pixel rows/cols unevenly → "jarred").
             let ns = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
             ns.draw(in: rect, from: .zero, operation: .copy, fraction: 1,
-                    respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none])
+                    respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
 
             if zoomOn, let c = cursorFrame {
                 drawLoupe(ctx, frameRect: rect, cursor: c)
