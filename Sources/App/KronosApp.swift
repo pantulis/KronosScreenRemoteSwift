@@ -10,8 +10,14 @@ struct KronosApp: App {
     var body: some Scene {
         WindowGroup {
             MainView(app: app)
-                .frame(minWidth: 800, minHeight: 640)
-                .onAppear { app.startup() }
+                .frame(minWidth: 640, minHeight: 220)
+                .onAppear {
+                    app.startup()
+                    // Lock the window to the content aspect (no letterbox) once it exists.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        app.updateWindowAspect(resize: true)
+                    }
+                }
         }
         .windowStyle(.titleBar)
         .commands {

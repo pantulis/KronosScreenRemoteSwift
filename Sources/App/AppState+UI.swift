@@ -41,16 +41,19 @@ extension AppState {
     func setHideDataInput(_ hidden: Bool) {
         hideDataInput = hidden
         SettingsStore.shared.update { $0.hide_data_input = hidden }
+        updateWindowAspect(resize: true)
     }
 
     func setHideValueInput(_ hidden: Bool) {
         hideValueInput = hidden
         SettingsStore.shared.update { $0.hide_value_input = hidden }
+        updateWindowAspect(resize: true)
     }
 
     func setLayoutPreset(_ preset: String) {
         layoutPreset = preset
         SettingsStore.shared.update { $0.layout_preset = preset }
+        updateWindowAspect(resize: true)
     }
 
     func toggleFullscreen() { mainWindow?.toggleFullScreen(nil) }
@@ -60,6 +63,25 @@ extension AppState {
         mainWindow?.level = on ? .floating : .normal
         SettingsStore.shared.update { $0.always_on_top = on }
     }
+
+    /// Lock the window's aspect ratio to the current content so resizing never produces
+    /// letterbox bars, and (optionally) resize to fit the content exactly right now.
+    /// Recomputed whenever the visible panel set changes (hide toggles, layout preset).
+    func updateWindowAspect(resize: Bool) {
+        guard let win = mainWindow, let content = win.contentView else { return }
+        let full = layoutPreset == "Full"
+        let showValue = full && !hideValueInput
+        let showData = full && !hideDataInput
+        let designW = (showValue ? 282.0 : 0) + 800.0 + (showData ? 800.0 : 0)
+        // Exact fixed-status-bar geometry at the current width: the panels are 600 tall in
+        // design units, so panel height = w * 600/designW, plus the non-scaling status bar.
+        let w = content.frame.width
+        let h = w * 600.0 / designW + Self.statusBarHeight
+        win.contentAspectRatio = NSSize(width: w, height: h)
+        if resize { win.setContentSize(NSSize(width: w, height: h)) }
+    }
+
+    static let statusBarHeight: CGFloat = 24
 
     func showAbout() {
         let alert = NSAlert()
@@ -82,7 +104,8 @@ extension AppState {
         let showData = !hideDataInput && layoutPreset == "Full"
         let designW = (showValue ? 282.0 : 0) + 800.0 + (showData ? 800.0 : 0)
         let w = designW * scale
-        let h = 600.0 * scale + 24     // + status bar
+        let h = 600.0 * scale + Self.statusBarHeight
+        win.contentAspectRatio = NSSize(width: w, height: h)
         win.setContentSize(NSSize(width: w, height: h))
         win.center()
     }
