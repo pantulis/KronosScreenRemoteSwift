@@ -67,6 +67,8 @@ struct AppCommands: Commands {
             Button("Copy Frame to Clipboard") { app.copyFrameToClipboard() }
             Button("Open Screenshots Folder") { app.openScreenshotsFolder() }
             Divider()
+            Button("Performance Monitor…") { openWindow(id: "perf") }
+            Divider()
             Toggle("Calibration", isOn: bind(\.calMode) { _ in app.toggleCalMode() })
             Menu("Calibration Grid Size") {
                 Button("3 × 3") { app.setCalGrid(3) }

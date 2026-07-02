@@ -32,6 +32,11 @@ struct KronosApp: App {
             FileManagerView()
         }
         .defaultSize(width: 900, height: 520)
+
+        Window("Kronos Performance", id: "perf") {
+            PerfView()
+        }
+        .defaultSize(width: 440, height: 560)
     }
 }
 
