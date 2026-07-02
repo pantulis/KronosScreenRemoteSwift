@@ -15,6 +15,7 @@ struct ValueSliderView: View {
     private static let canvasRight: CGFloat = 87, canvasBottom: CGFloat = 30
     private static let thumbW: CGFloat = 72, thumbH: CGFloat = 42
     private static let travel: CGFloat = 228, thumbHalf: CGFloat = 21
+    private static let space = "valuePanel"
 
     @State private var thumbTop: CGFloat = 228   // starts at value 0 (bottom)
     @State private var value = 0
@@ -59,23 +60,31 @@ struct ValueSliderView: View {
                         .offset(x: ox + (Self.canvasLeft + 17) * scale,
                                 y: oy + (Self.canvasTop + thumbTop) * scale)
                 }
-
-                // Slider drag/double-click area
-                Color.clear
-                    .contentShape(Rectangle())
-                    .frame(width: canvasRect.width * scale, height: canvasRect.height * scale)
-                    .offset(x: ox + canvasRect.minX * scale, y: oy + canvasRect.minY * scale)
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { v in
-                                // Local Y within the panel design space.
-                                let designY = (v.location.y) / scale + canvasRect.minY
-                                updateFromMouse(designY)
-                            }
-                    )
-                    .onTapGesture(count: 2) { setValue(64) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .coordinateSpace(name: Self.space)
+            // One drag gesture over the whole panel, in a named coordinate space so the point
+            // is unambiguous regardless of child offsets; gated to the slider track column.
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                    .onChanged { v in
+                        let dx = (v.location.x - ox) / scale
+                        let dy = (v.location.y - oy) / scale
+                        // Allow the full track column width; only require the vertical band.
+                        if dy >= Self.canvasTop - Self.thumbHalf,
+                           dy <= Self.dsH - Self.canvasBottom,
+                           dx >= Self.canvasLeft - 20, dx <= Self.dsW - Self.canvasRight + 20 {
+                            updateFromMouse(dy)
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                SpatialTapGesture(count: 2, coordinateSpace: .named(Self.space))
+                    .onEnded { v in
+                        let dy = (v.location.y - oy) / scale
+                        if dy >= Self.canvasTop, dy <= Self.dsH - Self.canvasBottom { setValue(64) }
+                    }
+            )
         }
         .background(Color.black)
     }
@@ -107,6 +116,9 @@ struct ValueSliderView: View {
         if newVal != value {
             value = newVal
             app.valueSlider(newVal)
+            if SettingsStore.shared.settings.debug_logging {
+                print("[vslider] designY=\(Int(designY)) -> value=\(newVal)")
+            }
         }
     }
 
