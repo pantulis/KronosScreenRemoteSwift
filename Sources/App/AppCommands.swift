@@ -68,6 +68,7 @@ struct AppCommands: Commands {
             Button("Open Screenshots Folder") { app.openScreenshotsFolder() }
             Divider()
             Button("Performance Monitor…") { openWindow(id: "perf") }
+            Button("MIDI Keyboard…") { openWindow(id: "midi") }
             Divider()
             Toggle("Calibration", isOn: bind(\.calMode) { _ in app.toggleCalMode() })
             Menu("Calibration Grid Size") {

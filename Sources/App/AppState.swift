@@ -38,6 +38,9 @@ final class AppState: ObservableObject {
 
     /// Audio VU metering (independent of the Kronos connection).
     let audioMeter = AudioMeter()
+
+    /// MIDI output to the Kronos (CoreMIDI, independent of the KSCR daemon).
+    let midi = MIDIManager()
     lazy var keyCapture = KeyboardCapture(send: { [weak self] cmd in self?.sendCtrl(cmd) })
 
     // Connection internals
