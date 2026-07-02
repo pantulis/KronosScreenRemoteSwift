@@ -1,0 +1,228 @@
+import SwiftUI
+import Combine
+
+/// Central app state: connection lifecycle, frame pipeline, FPS, and mode polling.
+/// Consolidates the connection-management responsibilities of main_window.py.
+@MainActor
+final class AppState: ObservableObject {
+    enum ConnState: Equatable {
+        case disconnected, connecting, connected
+        case failed(String)
+    }
+
+    static let modeNames = ["", "Setlist", "Combi", "Program", "Sequence", "Sampling", "Global", "Disk"]
+
+    // Published UI state
+    @Published var conn: ConnState = .disconnected
+    @Published var statusText = "Disconnected"
+    @Published var fps = 0
+    @Published var modeIndex = 0            // 0 = unknown, 1…7
+    @Published var aspectLock = true
+    @Published var showConnectSheet = false
+    @Published var connectHostField = ""
+
+    // Connection internals
+    private weak var frameSink: FrameSink?
+    private var stream: StreamClient?
+    private(set) var currentHost = ""
+    private var userDisconnected = false
+    private var reconnectItem: DispatchWorkItem?
+
+    private var frameCounter = 0
+    private var fpsTimer: Timer?
+    private var modeTimer: Timer?
+
+    var settings: AppSettings { SettingsStore.shared.settings }
+
+    var modeName: String {
+        (1...7).contains(modeIndex) ? Self.modeNames[modeIndex] : "—"
+    }
+    var connectionModeLabel: String { settings.pull_mode ? "Pull" : "Change" }
+    var isConnected: Bool { conn == .connected }
+
+    // MARK: Sink attachment
+
+    func attachFrameSink(_ sink: FrameSink) {
+        frameSink = sink
+        sink.setConnected(isConnected)
+        sink.setAspectLock(aspectLock)
+    }
+
+    // MARK: Launch
+
+    /// Auto-connect to the saved host, or prompt for one.
+    func startup() {
+        let saved = settings.kronos_host.trimmingCharacters(in: .whitespaces)
+        if !saved.isEmpty {
+            connect(to: saved)
+        } else {
+            connectHostField = settings.recent_hosts.first ?? "192.168.100.15"
+            showConnectSheet = true
+        }
+    }
+
+    // MARK: Connect / disconnect
+
+    func connect(to host: String) {
+        let host = host.trimmingCharacters(in: .whitespaces)
+        guard !host.isEmpty else { return }
+        cancelReconnect()
+        userDisconnected = false
+        currentHost = host
+        conn = .connecting
+        statusText = "Connecting to \(host)…"
+        modeIndex = 0
+
+        let s = settings
+        let port = UInt16(s.stream_port)
+        ControlClient.shared.reset()
+
+        let client = StreamClient(host: host, port: port,
+                                  pullMode: s.pull_mode, fps: s.clampedFps,
+                                  username: s.ftp_username, password: s.ftp_password)
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            do {
+                try client.connectAndHandshake()
+            } catch {
+                DispatchQueue.main.async { self?.handleFailure(error) }
+                return
+            }
+            let renderer = FrameRenderer(width: client.width, height: client.height,
+                                         palette: client.palette)
+            client.onFrame = { [weak self] frame in
+                guard let img = renderer.makeImage(from: frame) else { return }
+                DispatchQueue.main.async {
+                    self?.frameSink?.present(img)
+                    self?.frameCounter += 1
+                }
+            }
+            client.onDisconnected = { [weak self] in
+                DispatchQueue.main.async { self?.handleDisconnected() }
+            }
+            client.start()
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.stream = client
+                self.conn = .connected
+                self.statusText = "Connected to \(host)"
+                self.frameSink?.setConnected(true)
+                SettingsStore.shared.noteRecentHost(host)
+                SettingsStore.shared.update { $0.kronos_host = host }
+                self.startTimers()
+            }
+        }
+    }
+
+    func disconnect() {
+        userDisconnected = true
+        cancelReconnect()
+        teardownStream()
+        conn = .disconnected
+        statusText = "Disconnected"
+        modeIndex = 0
+        frameSink?.setConnected(false)
+    }
+
+    func reconnect() {
+        let host = currentHost.isEmpty ? settings.kronos_host : currentHost
+        if !host.isEmpty { connect(to: host) }
+    }
+
+    // MARK: Streaming settings changes
+
+    /// Re-apply streaming-affecting settings (pull mode, fps) by reconnecting.
+    func applyStreamingSettingsChange() {
+        if isConnected { reconnect() }
+    }
+
+    // MARK: Failure / disconnect handling
+
+    private func handleFailure(_ error: Error) {
+        let msg = (error as? StreamClient.StreamError)?.description ?? error.localizedDescription
+        conn = .failed(msg)
+        statusText = msg
+        frameSink?.setConnected(false)
+        if !userDisconnected { scheduleReconnect() }
+    }
+
+    private func handleDisconnected() {
+        teardownStream()
+        if userDisconnected { return }
+        conn = .disconnected
+        statusText = "Connection lost — reconnecting…"
+        frameSink?.setConnected(false)
+        scheduleReconnect()
+    }
+
+    private func teardownStream() {
+        stopTimers()
+        stream?.stop()
+        stream = nil
+        fps = 0
+        frameCounter = 0
+    }
+
+    private func scheduleReconnect() {
+        cancelReconnect()
+        let item = DispatchWorkItem { [weak self] in self?.reconnect() }
+        reconnectItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: item)
+    }
+
+    private func cancelReconnect() {
+        reconnectItem?.cancel()
+        reconnectItem = nil
+    }
+
+    // MARK: Timers (FPS counter + mode poll)
+
+    private func startTimers() {
+        stopTimers()
+        let fpsT = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.fps = self.frameCounter
+            self.frameCounter = 0
+        }
+        RunLoop.main.add(fpsT, forMode: .common)
+        fpsTimer = fpsT
+
+        let modeT = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.pollMode()
+        }
+        RunLoop.main.add(modeT, forMode: .common)
+        modeTimer = modeT
+        pollMode()
+    }
+
+    private func stopTimers() {
+        fpsTimer?.invalidate(); fpsTimer = nil
+        modeTimer?.invalidate(); modeTimer = nil
+    }
+
+    private func pollMode() {
+        guard isConnected else { return }
+        let host = currentHost
+        let port = UInt16(settings.ctrl_port)
+        DispatchQueue.global(qos: .utility).async {
+            let reply = ControlClient.shared.query(host: host, port: port, "STATE", timeoutMs: 1500)
+            guard let reply else { return }
+            // Reply is space-separated tokens including MODE=<n>.
+            var mode = 0
+            for tok in reply.split(separator: " ") where tok.hasPrefix("MODE=") {
+                mode = Int(tok.dropFirst(5)) ?? 0
+            }
+            DispatchQueue.main.async { [weak self] in
+                if mode != 0 { self?.modeIndex = mode }
+            }
+        }
+    }
+
+    // MARK: View helpers
+
+    func toggleAspectLock() {
+        aspectLock.toggle()
+        frameSink?.setAspectLock(aspectLock)
+    }
+}

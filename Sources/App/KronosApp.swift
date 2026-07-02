@@ -1,20 +1,21 @@
 import SwiftUI
 
-/// Application entry point. Phase 0: a bare black window titled "Kronos ScreenRemote".
-/// Later phases fill in the frame view, control surface, value slider, menus, and status bar.
+/// Application entry point. Phase 2: live screen streaming + connection lifecycle.
+/// Menus (Phase 4), control surface and value slider (Phase 3) are added later.
 @main
 struct KronosApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var app = AppState()
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .frame(minWidth: 640, minHeight: 480)
-                .background(Color.black)
+            MainView(app: app)
+                .frame(minWidth: 800, minHeight: 640)
+                .onAppear { app.startup() }
         }
         .windowStyle(.titleBar)
         .commands {
-            // Menus are populated in Phase 4.
+            // Populated in Phase 4.
         }
     }
 }
@@ -22,16 +23,5 @@ struct KronosApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
-    }
-}
-
-struct ContentView: View {
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            Text("Kronos ScreenRemote")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
-        }
     }
 }
