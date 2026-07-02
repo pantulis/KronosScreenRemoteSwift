@@ -92,3 +92,8 @@ calibration mesh) compose cleanly.
 
 Port of the PySide6 **KronosScreenRemote** by Enigmahack. Requires the
 [KronosScreenRemoteDaemon](https://github.com/Enigmahack/KronosScreenRemoteDaemon) on the Kronos.
+
+## License
+
+Licensed under the **GNU General Public License v3.0** — the same license as the original
+Python app. See [LICENSE](LICENSE).
