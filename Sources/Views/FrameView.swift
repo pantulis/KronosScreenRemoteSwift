@@ -19,7 +19,12 @@ final class FrameNSView: NSView, FrameSink {
 
     private var image: CGImage?
     private var connected = false
-    var aspectLock = true { didSet { updateGravity() } }
+    var aspectLock = true { didSet { needsDisplay = true } }
+
+    // Zoom loupe state (pushed from the SwiftUI layer).
+    var zoomOn = false { didSet { needsDisplay = true } }
+    var zoomLevel: Double = 2.5
+    var cursorFrame: (Int, Int)?   // internal for offscreen render tests
 
     /// Callbacks set by the SwiftUI layer for Phase 3 input. No-ops until wired.
     var onTouchDown: ((Int, Int) -> Void)?
@@ -32,33 +37,83 @@ final class FrameNSView: NSView, FrameSink {
         super.init(frame: frameRect)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
-        updateGravity()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
 
     override var isFlipped: Bool { true }   // top-left origin, matching frame coords
 
-    private func updateGravity() {
-        layer?.contentsGravity = aspectLock ? .resizeAspect : .resize
-    }
-
     // MARK: FrameSink
 
     func present(_ image: CGImage) {
         self.image = image
-        layer?.contents = image
+        needsDisplay = true
     }
 
     func setConnected(_ connected: Bool) {
         self.connected = connected
-        if !connected {
-            image = nil
-            layer?.contents = nil
-        }
+        if !connected { image = nil }
         needsDisplay = true
     }
 
     func setAspectLock(_ locked: Bool) { aspectLock = locked }
+
+    /// The most-recent decoded frame (for screenshots).
+    var currentImage: CGImage? { image }
+
+    // MARK: Rendering (frame + overlays)
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.setFillColor(NSColor.black.cgColor)
+        ctx.fill(bounds)
+
+        let rect = displayedFrameRect
+        if let image {
+            // NSImage.draw(respectFlipped:) renders upright in this flipped view.
+            let ns = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+            ns.draw(in: rect, from: .zero, operation: .copy, fraction: 1,
+                    respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none])
+
+            if zoomOn, let c = cursorFrame {
+                drawLoupe(ctx, frameRect: rect, cursor: c)
+            }
+        }
+    }
+
+    private func drawLoupe(_ ctx: CGContext, frameRect: CGRect, cursor: (Int, Int)) {
+        guard let image else { return }
+        let loupeW: CGFloat = 200, loupeH: CGFloat = 150
+        let zoom = max(1.0, CGFloat(zoomLevel))
+        let srcW = loupeW / zoom, srcH = loupeH / zoom
+        let fw = CGFloat(Self.frameW), fh = CGFloat(Self.frameH)
+        var srcX = CGFloat(cursor.0) - srcW / 2
+        var srcY = CGFloat(cursor.1) - srcH / 2
+        srcX = max(0, min(fw - srcW, srcX))
+        srcY = max(0, min(fh - srcH, srcY))
+        // CGImage.cropping origin is top-left, matching frame coords.
+        guard let crop = image.cropping(to: CGRect(x: srcX, y: srcY, width: srcW, height: srcH)) else { return }
+
+        let scaleX = frameRect.width / fw, scaleY = frameRect.height / fh
+        let cx = frameRect.minX + CGFloat(cursor.0) * scaleX
+        let cy = frameRect.minY + CGFloat(cursor.1) * scaleY
+        var lx = cx + 20, ly = cy - loupeH - 20
+        if lx + loupeW > frameRect.maxX { lx = cx - loupeW - 20 }
+        if ly < frameRect.minY { ly = cy + 20 }
+        let dst = CGRect(x: lx, y: ly, width: loupeW, height: loupeH)
+
+        let ns = NSImage(cgImage: crop, size: NSSize(width: crop.width, height: crop.height))
+        ns.draw(in: dst, from: .zero, operation: .copy, fraction: 1,
+                respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none])
+
+        ctx.setStrokeColor(NSColor(red: 0.23, green: 0.56, blue: 0.75, alpha: 1).cgColor)
+        ctx.setLineWidth(1.5)
+        ctx.stroke(dst)
+        ctx.setStrokeColor(NSColor(white: 1, alpha: 0.47).cgColor)
+        ctx.setLineWidth(1)
+        let mx = dst.midX, my = dst.midY
+        ctx.strokeLineSegments(between: [CGPoint(x: mx - 8, y: my), CGPoint(x: mx + 8, y: my),
+                                         CGPoint(x: mx, y: my - 8), CGPoint(x: mx, y: my + 8)])
+    }
 
     // MARK: Geometry — the on-screen rect the 800×600 frame occupies (aspect-fit).
 
@@ -99,7 +154,23 @@ final class FrameNSView: NSView, FrameSink {
         convert(event.locationInWindow, from: nil)
     }
 
+    private func updateCursor(_ event: NSEvent) {
+        cursorFrame = widgetToFrame(location(event))
+        if zoomOn { needsDisplay = true }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds,
+                                       options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) { updateCursor(event) }
+
     override func mouseDown(with event: NSEvent) {
+        updateCursor(event)
         guard let fp = widgetToFrame(location(event)) else { return }
         onActivateKeyboard?()          // clicking the frame activates keyboard capture
         dragPending = true
@@ -109,6 +180,7 @@ final class FrameNSView: NSView, FrameSink {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        updateCursor(event)
         guard let fp = widgetToFrame(location(event)) else { return }
         if dragPending {
             let d = abs(fp.0 - pendingPos.0) + abs(fp.1 - pendingPos.1)
@@ -153,10 +225,14 @@ final class FrameNSView: NSView, FrameSink {
 struct FrameView: NSViewRepresentable {
     let appState: AppState
     var aspectLock: Bool
+    var zoomOn: Bool
+    var zoomLevel: Double
 
     func makeNSView(context: Context) -> FrameNSView {
         let v = FrameNSView()
         v.aspectLock = aspectLock
+        v.zoomOn = zoomOn
+        v.zoomLevel = zoomLevel
         let app = appState
         v.onTouchDown = { app.touchDown(frameX: $0, frameY: $1) }
         v.onTouchMove = { app.touchMove(frameX: $0, frameY: $1) }
@@ -169,5 +245,7 @@ struct FrameView: NSViewRepresentable {
 
     func updateNSView(_ nsView: FrameNSView, context: Context) {
         nsView.aspectLock = aspectLock
+        nsView.zoomOn = zoomOn
+        nsView.zoomLevel = zoomLevel
     }
 }

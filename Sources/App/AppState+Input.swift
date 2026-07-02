@@ -44,9 +44,14 @@ extension AppState {
         for _ in 0..<abs(delta) { sendCtrl(cmd) }
     }
 
-    /// Plain scroll over the frame → data-wheel step. (Ctrl+scroll = zoom, added later.)
+    /// Plain scroll over the frame → data-wheel step; Ctrl+scroll adjusts the zoom loupe level.
     func handleFrameScroll(_ deltaY: CGFloat, ctrl: Bool) {
-        guard isConnected, !ctrl else { return }
+        if ctrl {
+            zoomLevel = max(1.0, min(8.0, zoomLevel + (deltaY > 0 ? 0.25 : -0.25)))
+            zoomOn = true
+            return
+        }
+        guard isConnected else { return }
         if deltaY > 0 { wheelStep(1) } else if deltaY < 0 { wheelStep(-1) }
     }
 

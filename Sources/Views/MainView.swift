@@ -41,7 +41,8 @@ struct MainView: View {
     private var frameStack: some View {
         ZStack {
             Color.black
-            FrameView(appState: app, aspectLock: app.aspectLock)
+            FrameView(appState: app, aspectLock: app.aspectLock,
+                      zoomOn: app.zoomOn, zoomLevel: app.zoomLevel)
             if case .failed(let msg) = app.conn {
                 Text(msg)
                     .foregroundStyle(.red)

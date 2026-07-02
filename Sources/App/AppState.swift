@@ -15,6 +15,11 @@ final class AppState: ObservableObject {
     // Published UI state
     @Published var conn: ConnState = .disconnected
     @Published var aspectLock = true
+    @Published var zoomOn = false
+    @Published var zoomLevel: Double = 2.5
+
+    /// Most-recent decoded frame image, for screenshots (not published).
+    private(set) var latestImage: CGImage?
     @Published var showConnectSheet = false
     @Published var connectHostField = ""
     @Published var keyboardCapture = false
@@ -63,6 +68,7 @@ final class AppState: ObservableObject {
         hideValueInput = settings.hide_value_input
         layoutPreset = settings.layout_preset == "Focused" ? "Focused" : "Full"
         aspectLock = true
+        zoomLevel = min(8.0, max(1.0, settings.zoom_default_level))
         let saved = settings.kronos_host.trimmingCharacters(in: .whitespaces)
         if !saved.isEmpty {
             connect(to: saved)
@@ -104,6 +110,7 @@ final class AppState: ObservableObject {
             client.onFrame = { [weak self] frame in
                 guard let img = renderer.makeImage(from: frame) else { return }
                 DispatchQueue.main.async {
+                    self?.latestImage = img
                     self?.frameSink?.present(img)
                     self?.frameCounter += 1
                 }

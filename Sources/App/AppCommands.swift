@@ -39,6 +39,7 @@ struct AppCommands: Commands {
         // so there is a single View menu, matching the Python app.
         CommandGroup(after: .sidebar) {
             Toggle("Aspect Lock", isOn: bind(\.aspectLock) { app.setAspectLock($0) })
+            Toggle("Zoom Window", isOn: bind(\.zoomOn) { app.zoomOn = $0 })
             Toggle("Hide Data Input", isOn: bind(\.hideDataInput) { app.setHideDataInput($0) })
             Toggle("Hide Value Input", isOn: bind(\.hideValueInput) { app.setHideValueInput($0) })
             Toggle("Always on Top", isOn: bind(\.alwaysOnTop) { app.setAlwaysOnTop($0) })
@@ -55,6 +56,16 @@ struct AppCommands: Commands {
                 Button("Extra Large (150%)") { app.setWindowSize(1.5) }
                 Button("Huge (200%)") { app.setWindowSize(2.0) }
             }
+        }
+
+        // Tools
+        CommandMenu("Tools") {
+            Button("Save Screenshot…") { app.saveScreenshotAs() }
+                .keyboardShortcut("s", modifiers: [.command])
+            Button("Quick Save Screenshot") { app.quickSaveScreenshot() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+            Button("Copy Frame to Clipboard") { app.copyFrameToClipboard() }
+            Button("Open Screenshots Folder") { app.openScreenshotsFolder() }
         }
 
         // Mode Select
