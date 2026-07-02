@@ -40,7 +40,7 @@ struct PianoLayout: Equatable {
     }
     func blackRect(leftWhite i: Int, _ size: CGSize) -> CGRect {
         let ww = whiteWidth(size.width)
-        let bw = ww * 0.62, bh = size.height * 0.6
+        let bw = ww * 0.60, bh = size.height * 0.63
         return CGRect(x: CGFloat(i + 1) * ww - bw / 2, y: 0, width: bw, height: bh)
     }
 
@@ -67,26 +67,84 @@ final class PianoKeyboardNSView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let size = bounds.size
+        ctx.setFillColor(NSColor(white: 0.06, alpha: 1).cgColor)
+        ctx.fill(bounds)
+
         // White keys.
         for (i, note) in layout.whiteNotes.enumerated() {
-            let r = layout.whiteRect(i, size)
-            ctx.setFillColor((pressed.contains(note) ? NSColor(red: 0.55, green: 0.75, blue: 1, alpha: 1) : .white).cgColor)
-            ctx.fill(r)
-            ctx.setStrokeColor(NSColor(white: 0.3, alpha: 1).cgColor)
-            ctx.setLineWidth(1)
-            ctx.stroke(r.insetBy(dx: 0.5, dy: 0.5))
-            if note % 12 == 0 {   // label C notes with octave (C3 = MIDI 48)
+            let r = layout.whiteRect(i, size).insetBy(dx: 0.6, dy: 0)
+            let path = Self.roundedBottom(r, radius: min(4, r.width * 0.25))
+            let isDown = pressed.contains(note)
+            let top = isDown ? NSColor(red: 0.72, green: 0.83, blue: 1.0, alpha: 1) : NSColor(white: 1.0, alpha: 1)
+            let bot = isDown ? NSColor(red: 0.52, green: 0.70, blue: 0.98, alpha: 1) : NSColor(white: 0.88, alpha: 1)
+            Self.fillGradient(ctx, path, top, bot)
+            // Right-edge shading for separation + subtle 3D.
+            ctx.saveGState(); ctx.addPath(path); ctx.clip()
+            ctx.setFillColor(NSColor(white: 0.0, alpha: 0.06).cgColor)
+            ctx.fill(CGRect(x: r.maxX - 1.5, y: r.minY, width: 1.5, height: r.height))
+            ctx.restoreGState()
+            if note % 12 == 0 {   // label each C with its octave (C4 = MIDI 60)
                 let s = NSAttributedString(string: "C\(note / 12 - 1)", attributes: [
-                    .font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.gray])
-                s.draw(at: CGPoint(x: r.minX + 2, y: r.maxY - 14))
+                    .font: NSFont.systemFont(ofSize: 8), .foregroundColor: NSColor(white: 0.55, alpha: 1)])
+                s.draw(at: CGPoint(x: r.midX - s.size().width / 2, y: r.maxY - 13))
             }
         }
-        // Black keys on top.
+
+        // Soft top shadow (as if cast by a felt strip) over the white keys.
+        let shadow = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                colors: [NSColor(white: 0, alpha: 0.28).cgColor, NSColor(white: 0, alpha: 0).cgColor] as CFArray,
+                                locations: [0, 1])!
+        ctx.drawLinearGradient(shadow, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: 9), options: [])
+        // Thin red felt line at the very top.
+        ctx.setFillColor(NSColor(red: 0.45, green: 0.09, blue: 0.11, alpha: 1).cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: size.width, height: 2))
+
+        // Black keys, drawn on top with a drop shadow and rounded bottom.
         for bk in layout.blackKeys {
             let r = layout.blackRect(leftWhite: bk.leftWhite, size)
-            ctx.setFillColor((pressed.contains(bk.note) ? NSColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1) : .black).cgColor)
-            ctx.fill(r)
+            let isDown = pressed.contains(bk.note)
+            let bh = isDown ? r.height - 3 : r.height          // pressed keys look shorter
+            let kr = CGRect(x: r.minX, y: r.minY, width: r.width, height: bh)
+            let path = Self.roundedBottom(kr, radius: min(3, kr.width * 0.3))
+
+            // Drop shadow.
+            ctx.saveGState()
+            ctx.setShadow(offset: CGSize(width: 0, height: 2), blur: 2.5, color: NSColor(white: 0, alpha: 0.5).cgColor)
+            ctx.addPath(path); ctx.setFillColor(NSColor.black.cgColor); ctx.fillPath()
+            ctx.restoreGState()
+
+            let top = isDown ? NSColor(red: 0.32, green: 0.46, blue: 0.78, alpha: 1) : NSColor(white: 0.30, alpha: 1)
+            let bot = isDown ? NSColor(red: 0.14, green: 0.24, blue: 0.48, alpha: 1) : NSColor(white: 0.04, alpha: 1)
+            Self.fillGradient(ctx, path, top, bot)
+            // Glossy top highlight.
+            ctx.saveGState(); ctx.addPath(path); ctx.clip()
+            ctx.setFillColor(NSColor(white: 1, alpha: isDown ? 0.25 : 0.14).cgColor)
+            ctx.fill(CGRect(x: kr.minX + 1, y: kr.minY + 1, width: kr.width - 2, height: 3))
+            ctx.restoreGState()
         }
+    }
+
+    /// A rect with only its bottom corners rounded (quad curves avoid flipped-arc pitfalls).
+    private static func roundedBottom(_ r: CGRect, radius rad: CGFloat) -> CGPath {
+        let p = CGMutablePath()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - rad))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - rad, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + rad, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - rad), control: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+
+    private static func fillGradient(_ ctx: CGContext, _ path: CGPath, _ top: NSColor, _ bottom: NSColor) {
+        ctx.saveGState()
+        ctx.addPath(path); ctx.clip()
+        let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                           colors: [top.cgColor, bottom.cgColor] as CFArray, locations: [0, 1])!
+        let b = path.boundingBoxOfPath
+        ctx.drawLinearGradient(g, start: CGPoint(x: b.midX, y: b.minY), end: CGPoint(x: b.midX, y: b.maxY), options: [])
+        ctx.restoreGState()
     }
 
     private func loc(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
@@ -128,8 +186,8 @@ struct PianoView: View {
     @ObservedObject var midi: MIDIManager
     @State private var channel = 1
     @State private var velocity = 100.0
-    @State private var startNote = 48       // C3
-    private let whiteCount = 21             // 3 octaves
+    private let startNote = 21              // A0 — full 88-key piano (A0…C8)
+    private let whiteCount = 52             // 52 white keys = 88 total
 
     var body: some View {
         VStack(spacing: 8) {
@@ -151,8 +209,6 @@ struct PianoView: View {
                     Slider(value: $velocity, in: 1...127).frame(width: 120)
                     Text("\(Int(velocity))").font(.caption.monospacedDigit()).frame(width: 28)
                 }
-                Stepper("Octave", onIncrement: { shiftOctave(1) }, onDecrement: { shiftOctave(-1) })
-                    .fixedSize()
                 Button("All Notes Off") { midi.allNotesOff(channel: channel) }
                 Spacer()
             }
@@ -164,9 +220,5 @@ struct PianoView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(10)
-    }
-
-    private func shiftOctave(_ delta: Int) {
-        startNote = max(0, min(108, startNote + delta * 12))
     }
 }
