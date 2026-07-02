@@ -26,7 +26,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kronoshacking.KronosScreenRemote
-        PRODUCT_NAME: "Kronos ScreenRemote"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_NSHumanReadableCopyright: "KronosHacking"
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.music"
@@ -50,6 +49,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kronoshacking.KronosScreenRemoteTests
+        GENERATE_INFOPLIST_FILE: YES
 
 schemes:
   KronosScreenRemote:
