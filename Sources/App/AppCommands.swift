@@ -66,6 +66,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
             Button("Copy Frame to Clipboard") { app.copyFrameToClipboard() }
             Button("Open Screenshots Folder") { app.openScreenshotsFolder() }
+            Button("Save Window Screenshot") { app.captureWindowScreenshot() }
             Divider()
             Button("Performance Monitor…") { openWindow(id: "perf") }
             Toggle("Show MIDI Keyboard", isOn: bind(\.pianoVisible) { app.setPianoVisible($0) })

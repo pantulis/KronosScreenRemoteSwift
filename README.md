@@ -1,33 +1,53 @@
 # Kronos ScreenRemote — native macOS (SwiftUI)
 
-A native macOS client for remotely viewing and controlling a **Korg Kronos** synthesizer
-over Ethernet. It streams the Kronos LCD in real time and forwards touch, button, wheel,
-value-slider, and keyboard input back to the device.
+A native macOS app for remotely viewing and controlling a **Korg Kronos** synthesizer over
+Ethernet. It streams the Kronos LCD in real time, forwards touch / button / wheel / keyboard
+input back to the instrument, and adds an FTP file manager, touch calibration, an audio VU
+meter, a performance monitor, and a MIDI piano.
 
 This is a native SwiftUI/AppKit port of the PySide6 app
-[`KronosScreenRemotePy`](../KronosScreenRemotePy) — no Python/Qt runtime required. It requires
-the companion daemon running on the Kronos hardware.
+[`KronosScreenRemotePy`](https://github.com/Enigmahack/KronosScreenRemotePy) — no Python/Qt
+runtime required. It talks to the same companion daemon running on the Kronos hardware.
 
-## Status — MVP complete
+![Kronos ScreenRemote — main window with the MIDI keyboard drawer](docs/screenshot.png)
 
-| Area | State |
+## Features
+
+- **Live screen streaming** — 800×600 8-bit palette-indexed LCD over TCP, full-frame and
+  PackBits change-only (dirty-rect) modes, rendered via CoreGraphics.
+- **Selectable scaling quality** — status-bar picker: CoreGraphics Nearest/Low/Medium/High
+  (CPU), Core Image Lanczos/Bicubic (GPU), and EPX pixel-art 2× (CPU).
+- **Touch injection** — click / drag the LCD (with inverse-calibration mapping).
+- **Control surface** — mode buttons, number pad, data wheel, EXIT/ENTER, bank select.
+- **Value slider** — INC/DEC and a 0–127 slider mirroring the front-panel VALUE control.
+- **Keyboard capture** — forwards your Mac keystrokes to the Kronos (Linux keycode mapping),
+  including numpad, modifiers, and shifted remaps.
+- **Zoom loupe** — magnifier over the LCD (Ctrl-scroll to change zoom).
+- **Screenshots** — save / quick-save / copy-to-clipboard / open folder.
+- **Touch calibration** — 3×3–5×5 warp-mesh editor with bias dots, undo/redo, persisted to
+  `cal_data.json`.
+- **FTP file manager** — dual-pane browser (local ⇄ Kronos SD): list/upload/download/rename/
+  delete/mkdir.
+- **Audio VU meter** — real-time L/R metering via AVAudioEngine, with a device picker.
+- **Performance monitor** — SYSINFO dashboard: CPU graph, memory, storage, temperatures, fan.
+- **MIDI keyboard** — dockable 88-key piano drawer (⌘⌥K): send notes to the Kronos (MIDI OUT)
+  and mirror notes played on the Kronos (MIDI IN, highlighted in green), with port pickers,
+  channel/velocity controls, and a panic button.
+- **Layout & window** — Full / Focused presets, hide panels, window-size presets, aspect-locked
+  (no letterbox), always-on-top.
+
+## Requirements
+
+| | |
 |---|---|
-| KSCR stream handshake + frame decode (full-frame + PackBits dirty-rect) | ✅ |
-| Live LCD rendering (8bpp palette → CGImage, aspect-lock letterbox) | ✅ |
-| Connection lifecycle (auto-connect, reconnect, disconnect, FPS, mode poll) | ✅ |
-| Touch injection (drag model, inverse calibration) | ✅ |
-| Control surface (modes, numpad, EXIT/ENTER, Help/Compare, data wheel) | ✅ |
-| Value slider (INC/DEC, 0–127, double-click center) | ✅ |
-| Keyboard capture → KEY/BUTTON injection | ✅ |
-| Settings (General/Connection/Streaming/View) + menus + layout presets | ✅ |
-| FTP file manager (dual-pane: list/upload/download/rename/delete/mkdir) | ✅ |
-| Calibration mesh editor, VU meter, perf monitor, macros | ⏳ later phases |
+| macOS | 14+ |
+| Xcode | 16+ |
+| Tooling | [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) |
+| Network | Ethernet to a Korg Kronos running the companion daemon (stream TCP 7373, control 7374, FTP 21) |
 
 ## Build & run
 
-Requires Xcode 16+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
-(`brew install xcodegen`). The `.xcodeproj` is generated from `project.yml` and is
-git-ignored.
+The `.xcodeproj` is generated from `project.yml` (and is git-ignored).
 
 ```bash
 xcodegen generate
@@ -36,29 +56,39 @@ xcodebuild -project KronosScreenRemote.xcodeproj -scheme KronosScreenRemote \
 open "DerivedData/Build/Products/Debug/KronosScreenRemote.app"
 ```
 
-Run tests (offline unit tests; live hardware tests are opt-in via `KRONOS_HOST`):
+Tests (offline unit tests always run; live hardware tests are opt-in via `KRONOS_HOST`):
 
 ```bash
 xcodebuild -project KronosScreenRemote.xcodeproj -scheme KronosScreenRemote test
-KRONOS_HOST=192.168.100.15 xcodebuild ... test   # exercises real hardware
+KRONOS_HOST=192.168.100.15 xcodebuild ... test   # also exercises real hardware
 ```
 
 Settings are stored at
-`~/Library/Application Support/KronosScreenRemote/settings.json` (JSON schema-compatible
-with the Python app).
+`~/Library/Application Support/KronosScreenRemote/settings.json` (JSON, schema-compatible with
+the Python app).
 
 ## Architecture
 
 ```
 Sources/
-  App/       @main App, AppState (connection + input + UI actions), menus, resources
-  Protocol/  StreamClient, ControlClient, PackBits, KeyMap, KeyboardCapture (pure Swift)
-  Models/    AppSettings (Codable), PaletteEntry, CalMesh
-  Store/     SettingsStore (JSON → Application Support)
-  Views/     FrameView, FrameRenderer, ControlSurfaceView, ValueSliderView, StatusBar,
-             SettingsView, MainView
-Resources/   button art, boot/mode refs, cal_data.json, app icon (from the PySide6 app)
+  App/       @main App, AppState (+Input/UI/Cal/Capture), menus, Telemetry, CalEditor,
+             FrameInterpolation, Resources
+  Protocol/  StreamClient, ControlClient, PackBits, KeyMap, KeyboardCapture, FTPClient
+  Models/    AppSettings (Codable), CalMesh
+  Store/     SettingsStore, CalStore
+  Views/     FrameView/Renderer/Scalers, ControlSurface, ValueSlider, StatusBar, Settings,
+             FileManager, Perf, VuMeter, Piano, MainView
+  Audio/     AudioMeter (AVAudioEngine + CoreAudio)
+  MIDI/      MIDIManager (CoreMIDI)
+Resources/   button art, boot/mode refs, cal_data.json, app icon
+Tests/       protocol, calibration, render, perf-parse, VU, piano, MIDI (+ live hardware)
 ```
 
-Networking uses `Network.framework` (`NWConnection`); the LCD is rendered via a
-`CALayer`-backed `NSView` for smooth updates that bypass SwiftUI's per-frame diffing.
+Networking uses `Network.framework` (`NWConnection`). MIDI uses CoreMIDI (independent of the
+KSCR daemon). The LCD renders through an AppKit `NSView.draw` path so overlays (zoom loupe,
+calibration mesh) compose cleanly.
+
+## Credits
+
+Port of the PySide6 **KronosScreenRemote** by Enigmahack. Requires the
+[KronosScreenRemoteDaemon](https://github.com/Enigmahack/KronosScreenRemoteDaemon) on the Kronos.

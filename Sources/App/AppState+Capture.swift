@@ -60,4 +60,17 @@ extension AppState {
     func openScreenshotsFolder() {
         NSWorkspace.shared.open(screenshotDir)
     }
+
+    /// Render the whole main-window content (LCD + panels + status bar + piano drawer) to a PNG
+    /// via the app's own view hierarchy — no Screen Recording permission needed.
+    func captureWindowScreenshot() {
+        guard let win = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }),
+              let content = win.contentView,
+              let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        content.cacheDisplay(in: content.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { return }
+        let url = screenshotDir.appendingPathComponent("window_screenshot.png")
+        try? png.write(to: url)
+        telemetry.statusText = "Window screenshot saved: \(url.path)"
+    }
 }
