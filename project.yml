@@ -1,0 +1,64 @@
+name: KronosScreenRemote
+options:
+  bundleIdPrefix: com.kronoshacking
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: NO
+
+targets:
+  KronosScreenRemote:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kronoshacking.KronosScreenRemote
+        PRODUCT_NAME: "Kronos ScreenRemote"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_NSHumanReadableCopyright: "KronosHacking"
+        INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.music"
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        CODE_SIGN_ENTITLEMENTS: Sources/App/KronosScreenRemote.entitlements
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleName: "Kronos ScreenRemote"
+        CFBundleDisplayName: "Kronos ScreenRemote"
+        LSMinimumSystemVersion: "14.0"
+        NSHighResolutionCapable: true
+
+  KronosScreenRemoteTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: KronosScreenRemote
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kronoshacking.KronosScreenRemoteTests
+
+schemes:
+  KronosScreenRemote:
+    build:
+      targets:
+        KronosScreenRemote: all
+        KronosScreenRemoteTests: [test]
+    run:
+      config: Debug
+    test:
+      targets:
+        - KronosScreenRemoteTests

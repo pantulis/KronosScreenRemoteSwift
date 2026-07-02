@@ -1,0 +1,11 @@
+# Xcode / build
+DerivedData/
+build/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+.DS_Store
+
+# XcodeGen output (regenerated from project.yml)
+*.xcodeproj
+
+# App-generated config (written to ~/Library/Application Support at runtime)
