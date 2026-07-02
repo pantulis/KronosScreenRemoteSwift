@@ -20,7 +20,8 @@ the companion daemon running on the Kronos hardware.
 | Value slider (INC/DEC, 0–127, double-click center) | ✅ |
 | Keyboard capture → KEY/BUTTON injection | ✅ |
 | Settings (General/Connection/Streaming/View) + menus + layout presets | ✅ |
-| FTP file manager, calibration mesh editor, VU meter, perf monitor, macros | ⏳ later phases |
+| FTP file manager (dual-pane: list/upload/download/rename/delete/mkdir) | ✅ |
+| Calibration mesh editor, VU meter, perf monitor, macros | ⏳ later phases |
 
 ## Build & run
 

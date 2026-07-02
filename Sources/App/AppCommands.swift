@@ -4,6 +4,7 @@ import SwiftUI
 /// Connection, View, Mode Select, Bank Select, Help. Tools/Settings arrive with later phases.
 struct AppCommands: Commands {
     @ObservedObject var app: AppState
+    @Environment(\.openWindow) private var openWindow
 
     private static let bankLetters = ["A", "B", "C", "D", "E", "F", "G"]
 
@@ -25,6 +26,7 @@ struct AppCommands: Commands {
                 }
             }
             Divider()
+            Button("File Manager…") { openWindow(id: "filemanager") }
             Button("Copy IP Address") { app.copyIPAddress() }
             if app.isConnected {
                 Button("Disconnect") { app.disconnect() }

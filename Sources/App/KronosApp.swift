@@ -21,6 +21,11 @@ struct KronosApp: App {
         Settings {
             SettingsView(app: app)
         }
+
+        Window("Kronos File Manager", id: "filemanager") {
+            FileManagerView()
+        }
+        .defaultSize(width: 900, height: 520)
     }
 }
 
