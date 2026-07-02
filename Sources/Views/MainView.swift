@@ -49,7 +49,7 @@ struct MainView: View {
             Color.black
             FrameView(appState: app, aspectLock: app.aspectLock,
                       zoomOn: app.zoomOn, zoomLevel: app.zoomLevel, calMode: app.calMode,
-                      interpolation: app.interpolation.ns)
+                      mode: app.interpolation)
             if case .failed(let msg) = app.conn {
                 Text(msg)
                     .foregroundStyle(.red)

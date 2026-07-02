@@ -25,7 +25,7 @@ final class FrameNSView: NSView, FrameSink {
     // Zoom loupe state (pushed from the SwiftUI layer).
     var zoomOn = false { didSet { needsDisplay = true } }
     var zoomLevel: Double = 2.5
-    var interpolation: NSImageInterpolation = .high { didSet { if oldValue != interpolation { needsDisplay = true } } }
+    var mode: FrameInterpolation = .high { didSet { if oldValue != mode { cacheKey = ""; needsDisplay = true } } }
     var cursorFrame: (Int, Int)?   // internal for offscreen render tests
 
     // Calibration editing (Phase 7).
@@ -88,18 +88,47 @@ final class FrameNSView: NSView, FrameSink {
 
         let rect = displayedFrameRect
         if let image {
-            // NSImage.draw(respectFlipped:) renders upright in this flipped view. Use high-
-            // quality interpolation so the 800×600 LCD scaled to a non-integer display size
-            // has even text (nearest-neighbor duplicates pixel rows/cols unevenly → "jarred").
-            let ns = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+            // Pick the source image + CG interpolation per the selected backend. CoreGraphics
+            // scales inline; Core Image / EPX produce a pre-scaled image (drawn 1:1) so the
+            // GPU / pixel-art algorithm does the resampling.
+            let toDraw: CGImage
+            let interp: NSImageInterpolation
+            switch mode.backend {
+            case .coreGraphics(let q):
+                toDraw = image; interp = q
+            case .coreImage(let bicubic):
+                toDraw = processed(image, rect: rect) { src, targetPx in
+                    FrameScalers.coreImageScale(src, to: targetPx, bicubic: bicubic)
+                } ?? image
+                interp = .none
+            case .epx:
+                toDraw = processed(image, rect: rect) { src, _ in FrameScalers.epx2x(src) } ?? image
+                interp = .high   // EPX doubles resolution; fit to the display rect smoothly
+            }
+            // NSImage.draw(respectFlipped:) renders upright in this flipped view.
+            let ns = NSImage(cgImage: toDraw, size: NSSize(width: toDraw.width, height: toDraw.height))
             ns.draw(in: rect, from: .zero, operation: .copy, fraction: 1,
-                    respectFlipped: true, hints: [.interpolation: interpolation])
+                    respectFlipped: true, hints: [.interpolation: interp])
 
             if zoomOn, let c = cursorFrame {
                 drawLoupe(ctx, frameRect: rect, cursor: c)
             }
         }
         if calMode, let cal { drawCalOverlay(ctx, cal: cal) }
+    }
+
+    // Cache the CI/EPX result so it isn't recomputed on mere cursor moves (loupe redraws).
+    private var cacheKey = ""
+    private var cacheImage: CGImage?
+
+    private func processed(_ src: CGImage, rect: CGRect, _ make: (CGImage, CGSize) -> CGImage?) -> CGImage? {
+        let scaleF = window?.backingScaleFactor ?? 2
+        let targetPx = CGSize(width: rect.width * scaleF, height: rect.height * scaleF)
+        let key = "\(ObjectIdentifier(src))-\(Int(targetPx.width))x\(Int(targetPx.height))-\(mode.rawValue)"
+        if key == cacheKey, let cacheImage { return cacheImage }
+        let result = make(src, targetPx)
+        cacheKey = key; cacheImage = result
+        return result
     }
 
     // MARK: Calibration overlay (port of overlay_renderer.draw_cal_overlay)
@@ -370,14 +399,14 @@ struct FrameView: NSViewRepresentable {
     var zoomOn: Bool
     var zoomLevel: Double
     var calMode: Bool
-    var interpolation: NSImageInterpolation
+    var mode: FrameInterpolation
 
     func makeNSView(context: Context) -> FrameNSView {
         let v = FrameNSView()
         v.aspectLock = aspectLock
         v.zoomOn = zoomOn
         v.zoomLevel = zoomLevel
-        v.interpolation = interpolation
+        v.mode = mode
         v.cal = appState.cal
         v.calMode = calMode
         let app = appState
@@ -394,7 +423,7 @@ struct FrameView: NSViewRepresentable {
         nsView.aspectLock = aspectLock
         nsView.zoomOn = zoomOn
         nsView.zoomLevel = zoomLevel
-        nsView.interpolation = interpolation
+        nsView.mode = mode
         nsView.calMode = calMode
     }
 }
