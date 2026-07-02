@@ -13,6 +13,17 @@ struct CalBiasDot: Equatable {
     var ny: Int
 }
 
+/// Calibration undo/redo history (port of models.py `CalHistKind`/`CalHistEntry`).
+enum CalHistKind { case nodeMove, dotAdded, dotRemoved }
+
+struct CalHistEntry {
+    let kind: CalHistKind
+    var col = 0, row = 0
+    var oldOffX = 0, oldOffY = 0, newOffX = 0, newOffY = 0
+    var dotIdx = -1
+    var dot: CalBiasDot?
+}
+
 /// Warp-mesh touch calibration — port of models.py `CalMesh`.
 ///
 /// A `cols × rows` grid of per-node (x, y) pixel offsets over the natural grid

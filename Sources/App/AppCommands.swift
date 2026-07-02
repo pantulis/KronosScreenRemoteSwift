@@ -66,6 +66,13 @@ struct AppCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
             Button("Copy Frame to Clipboard") { app.copyFrameToClipboard() }
             Button("Open Screenshots Folder") { app.openScreenshotsFolder() }
+            Divider()
+            Toggle("Calibration", isOn: bind(\.calMode) { _ in app.toggleCalMode() })
+            Menu("Calibration Grid Size") {
+                Button("3 × 3") { app.setCalGrid(3) }
+                Button("4 × 4") { app.setCalGrid(4) }
+                Button("5 × 5") { app.setCalGrid(5) }
+            }
         }
 
         // Mode Select

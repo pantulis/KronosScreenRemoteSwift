@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
     @Published var aspectLock = true
     @Published var zoomOn = false
     @Published var zoomLevel: Double = 2.5
+    @Published var calMode = false
 
     /// Most-recent decoded frame image, for screenshots (not published).
     private(set) var latestImage: CGImage?
@@ -32,12 +33,13 @@ final class AppState: ObservableObject {
     /// (FPS, mode poll) don't re-evaluate the menu `Commands` and collapse open submenus.
     let telemetry = Telemetry()
 
-    /// Touch calibration mesh (identity until the Phase 6 editor lands).
-    let calMesh = CalMesh()
+    /// Touch calibration editor (mesh + bias dots + undo). Touch flows through `cal.mesh`.
+    let cal = CalEditor()
     lazy var keyCapture = KeyboardCapture(send: { [weak self] cmd in self?.sendCtrl(cmd) })
 
     // Connection internals
-    private weak var frameSink: FrameSink?
+    weak var frameSink: FrameSink?
+    var calKeyMonitor: Any?
     private var stream: StreamClient?
     private(set) var currentHost = ""
     private var userDisconnected = false

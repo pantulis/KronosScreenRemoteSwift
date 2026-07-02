@@ -12,15 +12,15 @@ extension AppState {
     // MARK: Touch (frame coordinates → inverse-calibrated Kronos coords)
 
     func touchDown(frameX fx: Int, frameY fy: Int) {
-        let (nx, ny) = calMesh.inverseApply(fx, fy, FrameNSView.frameW, FrameNSView.frameH)
+        let (nx, ny) = cal.mesh.inverseApply(fx, fy, FrameNSView.frameW, FrameNSView.frameH)
         sendCtrl("TOUCH_DOWN \(nx) \(ny)")
     }
     func touchMove(frameX fx: Int, frameY fy: Int) {
-        let (nx, ny) = calMesh.inverseApply(fx, fy, FrameNSView.frameW, FrameNSView.frameH)
+        let (nx, ny) = cal.mesh.inverseApply(fx, fy, FrameNSView.frameW, FrameNSView.frameH)
         sendCtrl("TOUCH_MOVE \(nx) \(ny)")
     }
     func touchUp(frameX fx: Int, frameY fy: Int) {
-        let (nx, ny) = calMesh.inverseApply(fx, fy, FrameNSView.frameW, FrameNSView.frameH)
+        let (nx, ny) = cal.mesh.inverseApply(fx, fy, FrameNSView.frameW, FrameNSView.frameH)
         sendCtrl("TOUCH_UP \(nx) \(ny)")
     }
 

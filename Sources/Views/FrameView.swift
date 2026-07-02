@@ -7,6 +7,7 @@ protocol FrameSink: AnyObject {
     func present(_ image: CGImage)
     func setConnected(_ connected: Bool)
     func setAspectLock(_ locked: Bool)
+    func redraw()
 }
 
 /// AppKit view that renders the Kronos LCD via a CALayer and handles pointer input
@@ -25,6 +26,12 @@ final class FrameNSView: NSView, FrameSink {
     var zoomOn = false { didSet { needsDisplay = true } }
     var zoomLevel: Double = 2.5
     var cursorFrame: (Int, Int)?   // internal for offscreen render tests
+
+    // Calibration editing (Phase 7).
+    weak var cal: CalEditor?
+    var calMode = false { didSet { needsDisplay = true } }
+    var onCalRightClick: ((Int, Int) -> Void)?
+    private static let calMargin: CGFloat = 20
 
     /// Callbacks set by the SwiftUI layer for Phase 3 input. No-ops until wired.
     var onTouchDown: ((Int, Int) -> Void)?
@@ -56,9 +63,20 @@ final class FrameNSView: NSView, FrameSink {
     }
 
     func setAspectLock(_ locked: Bool) { aspectLock = locked }
+    func redraw() { needsDisplay = true }
 
     /// The most-recent decoded frame (for screenshots).
     var currentImage: CGImage? { image }
+
+    /// The frame area used for calibration (inset by the cal margin in cal mode).
+    private var calFrameRect: CGRect { displayedFrameRect.insetBy(dx: Self.calMargin, dy: Self.calMargin) }
+
+    /// Map a view point to 800×600 frame space without clamping (cal mode allows out-of-range).
+    private func calPoint(_ p: CGPoint) -> (Int, Int) {
+        let r = calFrameRect
+        return (Int((p.x - r.minX) * CGFloat(Self.frameW) / r.width),
+                Int((p.y - r.minY) * CGFloat(Self.frameH) / r.height))
+    }
 
     // MARK: Rendering (frame + overlays)
 
@@ -78,6 +96,87 @@ final class FrameNSView: NSView, FrameSink {
                 drawLoupe(ctx, frameRect: rect, cursor: c)
             }
         }
+        if calMode, let cal { drawCalOverlay(ctx, cal: cal) }
+    }
+
+    // MARK: Calibration overlay (port of overlay_renderer.draw_cal_overlay)
+
+    private func drawCalOverlay(_ ctx: CGContext, cal: CalEditor) {
+        let r = calFrameRect
+        let w = CGFloat(Self.frameW), h = CGFloat(Self.frameH)
+        let sx = r.width / w, sy = r.height / h
+        func screen(_ nx: Int, _ ny: Int) -> CGPoint {
+            CGPoint(x: r.minX + CGFloat(nx) * sx, y: r.minY + CGFloat(ny) * sy)
+        }
+        let mesh = cal.mesh
+
+        // Dim veil over the working area.
+        ctx.setFillColor(NSColor(white: 0, alpha: 100.0 / 255).cgColor)
+        ctx.fill(r)
+
+        // Grid lines connecting warped node positions.
+        ctx.setStrokeColor(NSColor(red: 0, green: 0xBB / 255, blue: 0x50 / 255, alpha: 210.0 / 255).cgColor)
+        ctx.setLineWidth(1.8)
+        for c in 0..<mesh.cols {
+            for rr in 0..<(mesh.rows - 1) {
+                let a = mesh.nodeDst(c, rr, Self.frameW, Self.frameH)
+                let b = mesh.nodeDst(c, rr + 1, Self.frameW, Self.frameH)
+                ctx.strokeLineSegments(between: [screen(a.0, a.1), screen(b.0, b.1)])
+            }
+        }
+        for rr in 0..<mesh.rows {
+            for c in 0..<(mesh.cols - 1) {
+                let a = mesh.nodeDst(c, rr, Self.frameW, Self.frameH)
+                let b = mesh.nodeDst(c + 1, rr, Self.frameW, Self.frameH)
+                ctx.strokeLineSegments(between: [screen(a.0, a.1), screen(b.0, b.1)])
+            }
+        }
+
+        // Nodes (idle green / hover yellow / dragging orange).
+        for c in 0..<mesh.cols {
+            for rr in 0..<mesh.rows {
+                let color: NSColor
+                if cal.dragging.map({ $0 == (c, rr) }) == true {
+                    color = NSColor(red: 1, green: 0x60 / 255, blue: 0, alpha: 220.0 / 255)
+                } else if cal.hover.map({ $0 == (c, rr) }) == true {
+                    color = NSColor(red: 1, green: 1, blue: 0, alpha: 220.0 / 255)
+                } else {
+                    color = NSColor(red: 0, green: 1, blue: 0x80 / 255, alpha: 180.0 / 255)
+                }
+                let p = screen(mesh.nodeDst(c, rr, Self.frameW, Self.frameH).0,
+                               mesh.nodeDst(c, rr, Self.frameW, Self.frameH).1)
+                ctx.setFillColor(color.cgColor)
+                ctx.fillEllipse(in: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10))
+            }
+        }
+
+        // Bias dots (cyan outline + crosshair) at their forward-warped positions.
+        ctx.setStrokeColor(NSColor(red: 0, green: 0xCC / 255, blue: 1, alpha: 200.0 / 255).cgColor)
+        ctx.setLineWidth(1.5)
+        for d in cal.biasDots {
+            let (dx, dy) = mesh.apply(d.nx, d.ny, Self.frameW, Self.frameH)
+            let p = screen(dx, dy)
+            ctx.strokeEllipse(in: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10))
+            ctx.strokeLineSegments(between: [CGPoint(x: p.x - 3, y: p.y), CGPoint(x: p.x + 3, y: p.y),
+                                             CGPoint(x: p.x, y: p.y - 3), CGPoint(x: p.x, y: p.y + 3)])
+        }
+
+        // Bottom legend / status bar.
+        let barH: CGFloat = 18
+        let bar = CGRect(x: r.minX, y: r.maxY - barH, width: r.width, height: barH)
+        ctx.setFillColor(NSColor(white: 0, alpha: 180.0 / 255).cgColor)
+        ctx.fill(bar)
+        let dirtyFlag = cal.dirty ? " [unsaved]" : ""
+        let text = "Calibration\(dirtyFlag)   |   S: save   X: clear dots   R: reset   ⌘Z/⌘Y: undo/redo   RClick: dot   Esc: exit"
+        let color = cal.dirty ? NSColor(red: 0xCC / 255, green: 0x44 / 255, blue: 0x44 / 255, alpha: 1)
+                              : NSColor(red: 0x44 / 255, green: 0xBB / 255, blue: 0x44 / 255, alpha: 1)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont(name: "Courier New", size: 10) ?? NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
+            .foregroundColor: color,
+        ]
+        let str = NSAttributedString(string: text, attributes: attrs)
+        let size = str.size()
+        str.draw(at: CGPoint(x: bar.midX - size.width / 2, y: bar.midY - size.height / 2))
     }
 
     private func drawLoupe(_ ctx: CGContext, frameRect: CGRect, cursor: (Int, Int)) {
@@ -167,10 +266,31 @@ final class FrameNSView: NSView, FrameSink {
                                        owner: self))
     }
 
-    override func mouseMoved(with event: NSEvent) { updateCursor(event) }
+    override func mouseMoved(with event: NSEvent) {
+        updateCursor(event)
+        if calMode, let cal, cal.dragging == nil {
+            let p = calPoint(location(event))
+            let hit = cal.hitNode(frameX: p.0, frameY: p.1, frameRect: calFrameRect)
+            if !Self.equalNode(cal.hover, hit) { cal.hover = hit; needsDisplay = true }
+        }
+    }
+
+    private static func equalNode(_ a: (Int, Int)?, _ b: (Int, Int)?) -> Bool {
+        a?.0 == b?.0 && a?.1 == b?.1
+    }
 
     override func mouseDown(with event: NSEvent) {
         updateCursor(event)
+        if calMode {
+            if let cal {
+                let p = calPoint(location(event))
+                if let node = cal.hitNode(frameX: p.0, frameY: p.1, frameRect: calFrameRect) {
+                    cal.beginNodeDrag(node)
+                    needsDisplay = true
+                }
+            }
+            return   // no touch / keyboard capture in cal mode
+        }
         guard let fp = widgetToFrame(location(event)) else { return }
         onActivateKeyboard?()          // clicking the frame activates keyboard capture
         dragPending = true
@@ -179,8 +299,23 @@ final class FrameNSView: NSView, FrameSink {
         lastPos = fp
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        guard calMode, let cal else { super.rightMouseDown(with: event); return }
+        let p = calPoint(location(event))
+        cal.rightClick(frameX: p.0, frameY: p.1)
+        needsDisplay = true
+    }
+
     override func mouseDragged(with event: NSEvent) {
         updateCursor(event)
+        if calMode {
+            if let cal, cal.dragging != nil {
+                let p = calPoint(location(event))
+                cal.updateNodeDrag(frameX: p.0, frameY: p.1)
+                needsDisplay = true
+            }
+            return
+        }
         guard let fp = widgetToFrame(location(event)) else { return }
         if dragPending {
             let d = abs(fp.0 - pendingPos.0) + abs(fp.1 - pendingPos.1)
@@ -201,6 +336,10 @@ final class FrameNSView: NSView, FrameSink {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if calMode {
+            if let cal, cal.dragging != nil { cal.endNodeDrag(); needsDisplay = true }
+            return
+        }
         let fp = widgetToFrame(location(event))
         if dragPending {
             dragPending = false
@@ -227,12 +366,15 @@ struct FrameView: NSViewRepresentable {
     var aspectLock: Bool
     var zoomOn: Bool
     var zoomLevel: Double
+    var calMode: Bool
 
     func makeNSView(context: Context) -> FrameNSView {
         let v = FrameNSView()
         v.aspectLock = aspectLock
         v.zoomOn = zoomOn
         v.zoomLevel = zoomLevel
+        v.cal = appState.cal
+        v.calMode = calMode
         let app = appState
         v.onTouchDown = { app.touchDown(frameX: $0, frameY: $1) }
         v.onTouchMove = { app.touchMove(frameX: $0, frameY: $1) }
@@ -247,5 +389,6 @@ struct FrameView: NSViewRepresentable {
         nsView.aspectLock = aspectLock
         nsView.zoomOn = zoomOn
         nsView.zoomLevel = zoomLevel
+        nsView.calMode = calMode
     }
 }
