@@ -25,12 +25,12 @@ struct MainView: View {
                     frameStack
                         .frame(width: geo.size.width * 800 / total)
                     if showData {
-                        ControlSurfaceView(app: app)
+                        ControlSurfaceView(app: app, telemetry: app.telemetry)
                             .frame(width: geo.size.width * wd / total)
                     }
                 }
             }
-            StatusBarView(app: app)
+            StatusBarView(app: app, telemetry: app.telemetry)
         }
         .background(Color.black)
         .sheet(isPresented: $app.showConnectSheet) {

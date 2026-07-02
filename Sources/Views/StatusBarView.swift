@@ -4,6 +4,7 @@ import SwiftUI
 /// connection dot + status text + FPS + connection-mode + current mode.
 struct StatusBarView: View {
     @ObservedObject var app: AppState
+    @ObservedObject var telemetry: Telemetry
 
     private var dotColor: Color {
         switch app.conn {
@@ -17,7 +18,7 @@ struct StatusBarView: View {
     var body: some View {
         HStack(spacing: 10) {
             Circle().fill(dotColor).frame(width: 9, height: 9)
-            Text(app.statusText)
+            Text(telemetry.statusText)
                 .lineLimit(1)
                 .truncationMode(.middle)
             if app.keyboardCapture {
@@ -27,12 +28,12 @@ struct StatusBarView: View {
             }
             Spacer()
             if app.isConnected {
-                Label("\(app.fps) fps", systemImage: "speedometer")
+                Label("\(telemetry.fps) fps", systemImage: "speedometer")
                     .labelStyle(.titleAndIcon)
                 Divider().frame(height: 12)
                 Text(app.connectionModeLabel)
                 Divider().frame(height: 12)
-                Text("Mode: \(app.modeName)")
+                Text("Mode: \(telemetry.modeName)")
             }
         }
         .font(.system(size: 11))

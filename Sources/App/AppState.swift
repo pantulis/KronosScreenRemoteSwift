@@ -14,9 +14,6 @@ final class AppState: ObservableObject {
 
     // Published UI state
     @Published var conn: ConnState = .disconnected
-    @Published var statusText = "Disconnected"
-    @Published var fps = 0
-    @Published var modeIndex = 0            // 0 = unknown, 1…7
     @Published var aspectLock = true
     @Published var showConnectSheet = false
     @Published var connectHostField = ""
@@ -25,6 +22,10 @@ final class AppState: ObservableObject {
     @Published var hideValueInput = false
     @Published var alwaysOnTop = false
     @Published var layoutPreset = "Full"    // "Full" | "Focused"
+
+    /// High-frequency, status-bar-only state kept OFF `AppState` so its per-second updates
+    /// (FPS, mode poll) don't re-evaluate the menu `Commands` and collapse open submenus.
+    let telemetry = Telemetry()
 
     /// Touch calibration mesh (identity until the Phase 6 editor lands).
     let calMesh = CalMesh()
@@ -43,9 +44,6 @@ final class AppState: ObservableObject {
 
     var settings: AppSettings { SettingsStore.shared.settings }
 
-    var modeName: String {
-        (1...7).contains(modeIndex) ? Self.modeNames[modeIndex] : "—"
-    }
     var connectionModeLabel: String { settings.pull_mode ? "Pull" : "Change" }
     var isConnected: Bool { conn == .connected }
 
@@ -83,8 +81,8 @@ final class AppState: ObservableObject {
         userDisconnected = false
         currentHost = host
         conn = .connecting
-        statusText = "Connecting to \(host)…"
-        modeIndex = 0
+        telemetry.statusText = "Connecting to \(host)…"
+        telemetry.modeIndex = 0
 
         let s = settings
         let port = UInt16(s.stream_port)
@@ -119,7 +117,7 @@ final class AppState: ObservableObject {
                 guard let self else { return }
                 self.stream = client
                 self.conn = .connected
-                self.statusText = "Connected to \(host)"
+                self.telemetry.statusText = "Connected to \(host)"
                 self.frameSink?.setConnected(true)
                 SettingsStore.shared.noteRecentHost(host)
                 SettingsStore.shared.update { $0.kronos_host = host }
@@ -134,8 +132,8 @@ final class AppState: ObservableObject {
         teardownStream()
         setKeyboardCapture(false)
         conn = .disconnected
-        statusText = "Disconnected"
-        modeIndex = 0
+        telemetry.statusText = "Disconnected"
+        telemetry.modeIndex = 0
         frameSink?.setConnected(false)
     }
 
@@ -156,7 +154,7 @@ final class AppState: ObservableObject {
     private func handleFailure(_ error: Error) {
         let msg = (error as? StreamClient.StreamError)?.description ?? error.localizedDescription
         conn = .failed(msg)
-        statusText = msg
+        telemetry.statusText = msg
         frameSink?.setConnected(false)
         if !userDisconnected { scheduleReconnect() }
     }
@@ -165,7 +163,7 @@ final class AppState: ObservableObject {
         teardownStream()
         if userDisconnected { return }
         conn = .disconnected
-        statusText = "Connection lost — reconnecting…"
+        telemetry.statusText = "Connection lost — reconnecting…"
         frameSink?.setConnected(false)
         scheduleReconnect()
     }
@@ -174,7 +172,7 @@ final class AppState: ObservableObject {
         stopTimers()
         stream?.stop()
         stream = nil
-        fps = 0
+        telemetry.fps = 0
         frameCounter = 0
     }
 
@@ -196,7 +194,7 @@ final class AppState: ObservableObject {
         stopTimers()
         let fpsT = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.fps = self.frameCounter
+            self.telemetry.fps = self.frameCounter
             self.frameCounter = 0
         }
         RunLoop.main.add(fpsT, forMode: .common)
@@ -228,7 +226,8 @@ final class AppState: ObservableObject {
                 mode = Int(tok.dropFirst(5)) ?? 0
             }
             DispatchQueue.main.async { [weak self] in
-                if mode != 0 { self?.modeIndex = mode }
+                guard let self, mode != 0, self.telemetry.modeIndex != mode else { return }
+                self.telemetry.modeIndex = mode
             }
         }
     }

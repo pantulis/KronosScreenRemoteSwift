@@ -30,7 +30,7 @@ extension AppState {
     /// buttons also optimistically light via `pendingMode`.
     func controlButton(command: String, modeIndex: Int) {
         sendCtrl(command)
-        if modeIndex != 0 { self.modeIndex = modeIndex }
+        if modeIndex != 0 && telemetry.modeIndex != modeIndex { telemetry.modeIndex = modeIndex }
     }
 
     func leftPanelButton(_ name: String) { sendCtrl("BUTTON \(name)") }   // INC / DEC

@@ -6,6 +6,7 @@ import AppKit
 /// letterboxed to fit, matching the Python `_BUTTON_DEFS` geometry exactly.
 struct ControlSurfaceView: View {
     @ObservedObject var app: AppState
+    @ObservedObject var telemetry: Telemetry
     @State private var toggled: Set<String> = []
     @State private var wheelDragSteps = 0
     @State private var wheelAngle = 0.0
@@ -78,7 +79,7 @@ struct ControlSurfaceView: View {
 
     @ViewBuilder
     private func buttonView(_ b: Btn, scale: CGFloat, ox: CGFloat, oy: CGFloat) -> some View {
-        let isLit = (b.mode != 0 && app.modeIndex == b.mode) || (b.toggle && toggled.contains(b.name))
+        let isLit = (b.mode != 0 && telemetry.modeIndex == b.mode) || (b.toggle && toggled.contains(b.name))
         let imgName = (isLit ? b.lit : nil) ?? b.unlit
         if let img = ImageCache.shared[imgName] {
             Image(nsImage: img).resizable()
